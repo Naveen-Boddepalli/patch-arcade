@@ -1,4 +1,4 @@
-name: Assign new issues for triage
+name: Label new issues for triage
 on:
   issues:
     types: [opened]
@@ -9,13 +9,14 @@ jobs:
     if: github.repository == 'PatchArcade/patch-arcade' && !github.event.issue.assignees[0]
     runs-on: ubuntu-latest
     steps:
-      - name: Route unassigned issues to the maintainer
+      - name: Add needs-triage to unassigned issues
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
           endpoint="repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER"
-          count=$(gh api "$endpoint" --jq '.assignees | length')
-          if [ "$count" = 0 ]; then
-            gh api --method POST "$endpoint/assignees" -f 'assignees[]=im-anishraj' --silent
+          # A maintainer may have closed or assigned the issue while this job waited.
+          pending=$(gh api "$endpoint" --jq '.state == "open" and (.assignees | length == 0)')
+          if [ "$pending" = true ]; then
+            gh api --method POST "$endpoint/labels" -f 'labels[]=needs-triage' --silent
           fi

@@ -2,7 +2,7 @@
 
 Pick an original example with a single clear cause. Imagine someone reading it on a phone between classes.
 
-New issues go to the maintainer for triage. If you see only the maintainer assigned, you can still volunteer. Leave a comment describing your idea and check for anyone already working on it.
+New issues with no assignee get the `needs-triage` label. You can volunteer while an issue awaits review. Check the comments and assignees to see if someone is already working on it, then leave a comment describing your idea.
 
 1. Fork the repository. Append one object to the end of [puzzles.json](puzzles.json). Keep the existing order so shared challenge numbers keep working.
 2. Replace the sample below with your own example. Use a unique filename ending in `.py`, `.js` or `.sql`. Target Python 3, modern JavaScript or SQLite.
