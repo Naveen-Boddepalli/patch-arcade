@@ -478,5 +478,21 @@
     "line": 2,
     "fix": "out = StringIO(newline=\"\\n\")",
     "why": "The call to write() counts four input characters. The stream expands each \\n to \\r\\n, so the UTF-8 output takes six bytes. Keeping each \\n as a single byte gives four."
+  },
+  {
+    "file": "next_tasks.py",
+    "title": "Stopped at two",
+    "goal": "Print the first three tasks in the list. Only two tasks appear.",
+    "code": [
+      "def show_next(tasks):",
+      "    picked = tasks[0:2]",
+      "    for step, task in enumerate(picked, 1):",
+      "        print(f'{step}. {task}')",
+      "",
+      "show_next(['plan', 'code', 'test', 'ship'])"
+    ],
+    "line": 2,
+    "fix": "    picked = tasks[0:3]",
+    "why": "Python slices exclude the stop index, so [0:2] keeps only indices 0 and 1. Using 3 as the stop index includes the third task at index 2."
   }
 ]
