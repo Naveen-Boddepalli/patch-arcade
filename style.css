@@ -73,6 +73,8 @@ h1 span { color:var(--accent) }
 #number { color:var(--ink-num); letter-spacing:.5px }
 #lives { gap:7px }
 #lives svg { width:22px; height:20px }
+#lives path { fill:var(--heart-off); stroke:var(--heart-stroke) }
+#lives path.on { fill:var(--heart-on) }
 h2 { font-size:28px; font-weight:800; line-height:1.22; letter-spacing:-1px; margin:10px 0 5px }
 #goal,#why { color:var(--ink-soft); font-size:17px }
 .editor { color-scheme:only dark; background:var(--editor-bg); color:#faf9ff; border-block:2px solid var(--editor-edge) }
@@ -112,6 +114,7 @@ h2 { font-size:28px; font-weight:800; line-height:1.22; letter-spacing:-1px; mar
 #notice:not(:empty) { padding-top:14px; overflow-wrap:anywhere; user-select:all; white-space:pre-line }
 .below { margin:26px 0 30px; padding:0 4px }
 .stats { gap:8px; font-weight:650; font-size:14px }
+.stats path { stroke:var(--streak-stroke) }
 .below .plain,footer a { color:var(--accent-ink); font-weight:700 }
 footer { text-align:center; padding:22px 0 32px; border-top:1px dashed var(--rule); color:var(--ink-muted); font-size:14px }
 dialog { max-width:min(450px,90vw); padding:26px; overflow:auto; color:inherit }
