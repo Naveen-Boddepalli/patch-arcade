@@ -14,7 +14,7 @@ function start(code) {
   const saved = { wins: [0], writes: 0 };
   vm.runInNewContext(app, {
     Arcade: { ...Arcade, dayNumber: () => 3 },
-    URL, location: url,
+    URL, crypto, location: url,
     history: { replaceState: (_, title, next) => { url.href = next.href; } },
     window: { addEventListener() {} },
     document: { getElementById: el, addEventListener() {} },
@@ -55,4 +55,47 @@ test("invalid, future and oversized restore links leave saved wins alone", () =>
     assert.match(el("transfer-status").textContent, /Invalid/);
     assert.equal(saved.writes, 0);
   }
+});
+
+test("the link alone cannot preview encrypted days and closing clears both keys", async () => {
+  const source = start("");
+  source.saved.wins.push(1, 2);
+  await source.el("create-backup").onclick();
+  const link = new URL(source.el("export-code").value);
+  const key = source.el("export-key").value;
+  assert.match(link.hash, /^#sync=v2\./);
+  assert.equal(link.search, "");
+  assert.ok(!link.href.includes(key));
+  source.el("transfer").onclose();
+  assert.equal(source.el("export-key").value, "");
+
+  const { el, saved, url } = start(link.hash.slice(6));
+  assert.equal(url.hash, "");
+  assert.match(el("transfer-status").textContent, /Enter the recovery key/);
+  assert.equal(el("confirm-restore").onclick, null);
+  const submit = () => el("restore").onsubmit({ preventDefault() {} });
+  el("recovery-key").value = "incorrect";
+  await submit();
+  assert.equal(el("restore-preview").hidden, true);
+  assert.equal(saved.writes, 0);
+  el("recovery-key").value = key;
+  await submit();
+  assert.equal(el("recovery-key").value, "");
+  assert.match(el("transfer-status").textContent, /2 new daily wins/);
+  assert.equal(saved.writes, 0);
+  el("confirm-restore").onclick();
+  assert.deepEqual(saved.wins, [0, 1, 2]);
+  assert.equal(saved.writes, 1);
+});
+
+test("closing during decryption discards the pending restore", async () => {
+  const { code, key } = await Arcade.encryptWins(new Set([1]), 3);
+  const { el, saved } = start(code);
+  el("recovery-key").value = key;
+  const pending = el("restore").onsubmit({ preventDefault() {} });
+  el("transfer").onclose();
+  await pending;
+  assert.equal(el("recovery-key").value, "");
+  assert.equal(el("confirm-restore").onclick, null);
+  assert.equal(saved.writes, 0);
 });

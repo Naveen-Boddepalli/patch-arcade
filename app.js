@@ -155,16 +155,54 @@ const transferStatus = el("transfer-status");
 const offline = location.protocol === "file:";
 if (offline) el("copy-backup").textContent = "Copy restore code";
 
-function showBackupOptions(message = "") {
+const recoveryKey = el("recovery-key");
+let transferVersion = 0;
+
+function clearTransfer() {
+  transferVersion++;
+  recoveryKey.value = "";
+  el("export-key").value = "";
+  el("export-code").value = "";
+  el("export-fields").hidden = true;
+  el("restore").hidden = false;
+  el("create-backup").hidden = false;
+  el("confirm-restore").onclick = null;
   backupCode.value = "";
+}
+
+transfer.onclose = clearTransfer;
+
+function showBackupOptions(message = "") {
+  clearTransfer();
   transferStatus.textContent = message;
   el("backup-options").hidden = false;
   el("restore-preview").hidden = true;
-  el("confirm-restore").onclick = null;
 }
 
-function previewRestore(code) {
-  const imported = Arcade.decodeWins(code, today);
+async function previewRestore(code) {
+  const version = ++transferVersion;
+  const encrypted = code.startsWith("v2.");
+  let imported;
+  if (encrypted) {
+    if (!globalThis.crypto?.subtle) {
+      transferStatus.textContent = "Open the HTTPS site or offline edition to decrypt this backup.";
+      return;
+    }
+    const key = recoveryKey.value.trim();
+    if (!key) {
+      transferStatus.textContent = "Enter the recovery key saved with this backup.";
+      recoveryKey.focus();
+      return;
+    }
+    imported = await Arcade.decryptWins(code, key, today);
+    if (version !== transferVersion) return;
+    if (!imported) {
+      transferStatus.textContent = "Check the recovery key and backup. Your wins are unchanged.";
+      return;
+    }
+  } else {
+    imported = Arcade.decodeWins(code, today);
+  }
   if (!imported?.size) {
     transferStatus.textContent = "Invalid or empty backup. Your wins are unchanged.";
     return;
@@ -175,9 +213,10 @@ function previewRestore(code) {
     transferStatus.textContent = "All wins already saved.";
     return;
   }
+  clearTransfer();
   el("backup-options").hidden = true;
   el("restore-preview").hidden = false;
-  transferStatus.textContent = "Add " + count + (count === 1 ? " new daily win?" : " new daily wins?") +
+  transferStatus.textContent = (encrypted ? "" : "Older, unencrypted backup. ") + "Add " + count + (count === 1 ? " new daily win?" : " new daily wins?") +
     " Your existing wins will be kept.";
   el("cancel-restore").focus();
   el("confirm-restore").onclick = () => {
@@ -205,6 +244,7 @@ function restoreFromHash() {
   history.replaceState(null, "", url);
   showBackupOptions();
   if (!transfer.open) transfer.showModal();
+  if (code.startsWith("v2.")) backupCode.value = code;
   previewRestore(code);
 }
 
@@ -213,33 +253,50 @@ el("backup").onclick = () => {
   transfer.showModal();
 };
 
-el("copy-backup").onclick = async () => {
+el("create-backup").onclick = async () => {
   const savedWins = Arcade.mergeWins(wins, readWins());
   if (!savedWins.size) {
     transferStatus.textContent = "Win a daily puzzle to create your first backup.";
     return;
   }
-  const code = Arcade.encodeWins(savedWins, today);
-  const url = new URL(location.href);
-  url.search = "";
-  url.hash = "sync=" + code;
-  const backup = offline ? code : url.href;
+  const version = ++transferVersion;
   try {
-    await navigator.clipboard.writeText(backup);
-    transferStatus.textContent = offline ? "Restore code copied." : "Restore link copied.";
+    const { code, key } = await Arcade.encryptWins(savedWins, today);
+    if (version !== transferVersion) return;
+    const url = new URL(location.href);
+    url.search = "";
+    url.hash = "sync=" + code;
+    el("export-code").value = offline ? code : url.href;
+    el("export-key").value = key;
+    el("export-fields").hidden = false;
+    el("restore").hidden = true;
+    el("create-backup").hidden = true;
+    transferStatus.textContent = "Save both items before closing.";
+    el("copy-backup").focus();
   } catch {
-    backupCode.value = backup;
-    backupCode.focus();
-    backupCode.select();
-    transferStatus.textContent = "Copy the selected backup manually.";
+    if (version === transferVersion) transferStatus.textContent = "Encryption unavailable. Try the HTTPS site or offline edition.";
   }
 };
+
+async function copyField(field, message) {
+  try {
+    await navigator.clipboard.writeText(field.value);
+    transferStatus.textContent = message;
+  } catch {
+    field.focus();
+    field.select();
+    transferStatus.textContent = "Copy the selected text manually.";
+  }
+}
+
+el("copy-backup").onclick = () => copyField(el("export-code"), offline ? "Restore code copied." : "Restore link copied.");
+el("copy-key").onclick = () => copyField(el("export-key"), "Recovery key copied. Save it separately.");
 
 el("restore").onsubmit = event => {
   event.preventDefault();
   const value = backupCode.value.trim();
   const link = /^(?:https?:\/\/[^#\s]+)?#sync=(.*)$/.exec(value);
-  previewRestore(link ? link[1] : value);
+  return previewRestore(link ? link[1] : value);
 };
 window.addEventListener("hashchange", restoreFromHash);
 restoreFromHash();
