@@ -179,6 +179,25 @@ function showBackupOptions(message = "") {
   el("restore-preview").hidden = true;
 }
 
+const alreadyRestored = "This backup has already been restored in this browser.";
+
+function saveRestore(imported, id) {
+  // Recheck both records in case another tab confirmed while the preview was open.
+  const used = read("restored");
+  const current = Arcade.mergeWins(wins, readWins());
+  const merged = Arcade.mergeWins(current, imported);
+  const added = merged.size - current.size;
+  wins = current;
+  if (used.includes(id)) return alreadyRestored;
+  if (!added) return "All wins already saved.";
+  if (!persist("wins", [...merged])) return "Couldn’t save wins. Check browser storage and try again.";
+  wins = merged;
+  if (!persist("restored", [...used, id])) {
+    return "Wins saved, but this browser couldn’t mark the backup as used.";
+  }
+  return "Restored " + added + (added === 1 ? " daily win." : " daily wins.");
+}
+
 async function previewRestore(code) {
   const version = ++transferVersion;
   if (!Arcade.isEncryptedBackup(code, today)) {
@@ -204,6 +223,12 @@ async function previewRestore(code) {
     return;
   }
   recoveryKey.value = "";
+  // The authenticated random IV identifies this export without storing the link or key.
+  const id = code.slice(3, 19);
+  if (read("restored").includes(id)) {
+    showBackupOptions(alreadyRestored);
+    return;
+  }
   const local = Arcade.mergeWins(wins, readWins());
   const count = Arcade.mergeWins(local, imported).size - local.size;
   if (!count) {
@@ -216,20 +241,23 @@ async function previewRestore(code) {
   transferStatus.textContent = "Add " + count + (count === 1 ? " new daily win?" : " new daily wins?") +
     " Your existing wins will be kept.";
   el("cancel-restore").focus();
-  el("confirm-restore").onclick = () => {
-    // Another tab may have saved wins while the preview was open.
-    const current = Arcade.mergeWins(wins, readWins());
-    wins = Arcade.mergeWins(current, imported);
-    const added = wins.size - current.size;
-    renderStreak();
-    let message = "All wins already saved.";
-    if (added) {
-      message = persist("wins", [...wins])
-        ? "Restored " + added + (added === 1 ? " daily win." : " daily wins.")
-        : "Storage unavailable. Wins restored for this page only.";
+  const preview = transferVersion;
+  el("confirm-restore").onclick = async () => {
+    el("confirm-restore").onclick = null;
+    const save = () => {
+      if (preview !== transferVersion || !transfer.open) return;
+      const message = saveRestore(imported, id);
+      renderStreak();
+      showBackupOptions(message);
+      backupCode.focus();
+    };
+    const locks = globalThis.navigator?.locks;
+    if (!locks) return save();
+    try {
+      await locks.request("pa1:restore", save);
+    } catch {
+      if (preview === transferVersion) showBackupOptions("Couldn’t finish the restore. Please try again.");
     }
-    showBackupOptions(message);
-    backupCode.focus();
   };
 }
 

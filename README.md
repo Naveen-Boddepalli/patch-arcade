@@ -18,7 +18,9 @@ The daily puzzle changes at midnight UTC and cycles through the collection. Prac
 
 Choose **Back up / restore** beside your streak, then **Create encrypted backup**. Save the restore link (a code in the offline edition) and store the recovery key separately. Save each item before copying the next. Every backup has a new key, and the game cannot recover a lost key. Make a fresh backup after your next win.
 
-Open the link, or paste a link or code into **Back up / restore**. Enter its key and choose **Preview restore**. Review the number of new days, then choose **Restore wins** or **Cancel**. Opening a link alone leaves your wins unchanged. Restoring twice counts each day once.
+Open the link, or paste a link or code into **Back up / restore**. Enter its key and choose **Preview restore**. Review the number of new days, then choose **Restore wins** or **Cancel**. Opening a link alone leaves your wins unchanged. After saving new wins, the game records a random backup identifier in this browser. It rejects repeat restores of that backup while the record remains. Previewing, canceling or entering a wrong key leaves the backup usable.
+
+This check is local to the site and browser profile. Other devices, separate offline copies and browsers with cleared site data can still restore the same backup. A global single-use link would require shared state across devices.
 
 New backups use Web Crypto on HTTPS, localhost and supported offline browsers. Only daily win dates go into the encrypted backup. Older unencrypted links and codes are no longer accepted. If you still have your wins in the original browser, create an encrypted backup there before clearing site data.
 

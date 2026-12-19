@@ -7,21 +7,25 @@ const Arcade = require("../engine");
 const app = fs.readFileSync(require.resolve("../app.js"), "utf8");
 
 // Exercise the real restore handlers before the puzzle fetch finishes.
-function start(code) {
+function start(code, saved = { wins: [0], writes: 0 }, locks) {
   const url = new URL("https://example.org/patch-arcade/?p=1#sync=" + code);
   const elements = {};
   const el = id => elements[id] ??= { focus() {}, showModal() { this.open = true; } };
-  const saved = { wins: [0], writes: 0 };
   vm.runInNewContext(app, {
     Arcade: { ...Arcade, dayNumber: () => 3 },
-    URL, crypto, location: url,
+    URL, crypto, navigator: { locks }, location: url,
     history: { replaceState: (_, title, next) => { url.href = next.href; } },
     window: { addEventListener() {} },
     document: { getElementById: el, addEventListener() {} },
     fetch: () => new Promise(() => {}),
     localStorage: {
-      getItem: key => key === "pa1:wins" ? JSON.stringify(saved.wins) : null,
+      getItem: key => JSON.stringify(key === "pa1:wins" ? saved.wins : saved.restored),
       setItem(key, data) {
+        if (saved.blocked === key) throw new Error("Storage unavailable");
+        if (key === "pa1:restored") {
+          saved.restored = JSON.parse(data);
+          return;
+        }
         assert.equal(key, "pa1:wins");
         saved.wins = JSON.parse(data);
         saved.writes++;
@@ -116,4 +120,56 @@ test("closing during decryption discards the pending restore", async () => {
   assert.equal(el("recovery-key").value, "");
   assert.equal(el("confirm-restore").onclick, null);
   assert.equal(saved.writes, 0);
+});
+
+async function preview(backup, saved, locks) {
+  const { el } = start(backup.code, saved, locks);
+  el("recovery-key").value = backup.key;
+  await el("restore").onsubmit({ preventDefault() {} });
+  return el;
+}
+
+test("confirm once across tabs, reject replay after reload and allow a new export", async () => {
+  const backup = await Arcade.encryptWins(new Set([1]), 3);
+  const saved = { wins: [0], writes: 0 };
+  let queue = Promise.resolve();
+  const locks = { request: (name, save) => queue = queue.then(save) };
+  const a = await preview(backup, saved, locks);
+  const b = await preview(backup, saved, locks);
+  assert.equal(saved.restored, undefined);
+  await Promise.all([a("confirm-restore").onclick(), b("confirm-restore").onclick()]);
+  assert.equal(saved.writes, 1);
+  assert.match(b("transfer-status").textContent, /already been restored/);
+  assert.deepEqual(saved.restored, [backup.code.slice(3, 19)]);
+
+  saved.wins = [0]; // Prove the receipt blocks replay independently of set union.
+  const replay = await preview(backup, saved);
+  assert.equal(replay("confirm-restore").onclick, null);
+  assert.match(replay("transfer-status").textContent, /already been restored/);
+  const fresh = await preview(await Arcade.encryptWins(new Set([1]), 3), saved);
+  await fresh("confirm-restore").onclick();
+  assert.deepEqual(saved.wins, [0, 1]);
+});
+
+test("cancel, duplicate days and failed writes do not consume a backup", async () => {
+  const backup = await Arcade.encryptWins(new Set([1]), 3);
+  const saved = { wins: [0], writes: 0 };
+  const canceled = await preview(backup, saved);
+  canceled("transfer").onclose();
+  assert.equal(saved.restored, undefined);
+  saved.wins.push(1);
+  const duplicate = await preview(backup, saved);
+  assert.equal(duplicate("confirm-restore").onclick, null);
+  assert.equal(saved.restored, undefined);
+  saved.wins.pop();
+  saved.blocked = "pa1:wins";
+  const failed = await preview(backup, saved);
+  await failed("confirm-restore").onclick();
+  assert.equal(saved.restored, undefined);
+  assert.deepEqual(saved.wins, [0]);
+  saved.blocked = "pa1:restored";
+  const retry = await preview(backup, saved);
+  await retry("confirm-restore").onclick();
+  assert.deepEqual(saved.wins, [0, 1]);
+  assert.match(retry("transfer-status").textContent, /couldn’t mark/);
 });
