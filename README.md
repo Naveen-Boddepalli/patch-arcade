@@ -18,7 +18,7 @@ The daily puzzle changes at midnight UTC and cycles through the collection. Prac
 
 Choose **Back up / restore** beside your streak, then **Copy restore link**. Save the link somewhere private before clearing browser data or changing devices. The offline edition copies a code instead. Each backup captures your daily wins at that moment, so save a fresh copy after your next win.
 
-Opening a restore link automatically adds its win dates to this browser and removes the `#sync=` fragment from the address bar. You can also paste a link or code into **Back up / restore** in either edition. Restoring twice counts each day once. Guesses, puzzle answers and practice rounds stay out of the backup.
+Open a restore link, or paste a link or code into **Back up / restore** and choose **Preview restore**. Review the number of new days, then choose **Restore wins** to add them or **Cancel** to leave your streak unchanged. Opening a link alone never changes your wins. Restoring twice counts each day once. Guesses, puzzle answers and practice rounds stay out of the backup.
 
 Anyone with the link can read or import the dates. Only open restore links you trust. Use **Copy result** to share a challenge with friends.
 

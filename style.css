@@ -94,7 +94,7 @@ dialog::backdrop { background:#211e3480 }
 #card p { margin-bottom:0 }
 #backup-code { display:block; width:100%; margin:6px 0 14px; padding:10px; font:16px monospace; border:2px solid var(--ink); border-radius:8px }
 #transfer-status:not(:empty) { margin-top:14px }
-#restore-status:not(:empty) { margin-bottom:20px; text-align:center }
+#restore-preview { margin-top:18px; flex-wrap:wrap }
 dialog ol { padding-left:22px }
 dialog li { margin:10px 0 }
 dialog p { font-size:14px; margin:16px 0 }
