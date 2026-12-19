@@ -31,8 +31,11 @@ function start(code) {
   return { el, saved, url };
 }
 
-test("opening a backup previews new days without saving until the player confirms", () => {
-  const { el, saved, url } = start("v1.0-2");
+test("preview keeps new wins from another tab until confirmation", async () => {
+  const { code, key } = await Arcade.encryptWins(new Set([0, 1, 2]), 3);
+  const { el, saved, url } = start(code);
+  el("recovery-key").value = key;
+  await el("restore").onsubmit({ preventDefault() {} });
   assert.equal(url.href, "https://example.org/patch-arcade/?p=1");
   assert.equal(saved.writes, 0);
   assert.equal(el("transfer").open, true);
@@ -42,14 +45,29 @@ test("opening a backup previews new days without saving until the player confirm
   assert.equal(saved.writes, 1);
   assert.deepEqual(saved.wins.sort(), [0, 1, 2, 3]);
   assert.equal(el("streak").textContent, "4 day streak");
-  el("backup-code").value = "v1.0-2";
-  el("restore").onsubmit({ preventDefault() {} });
+  el("backup-code").value = code;
+  el("recovery-key").value = key;
+  await el("restore").onsubmit({ preventDefault() {} });
   assert.equal(el("restore-preview").hidden, true);
   assert.equal(saved.writes, 1);
 });
 
-test("invalid, future and oversized restore links leave saved wins alone", () => {
-  for (const code of ["bad", "v1.0-4", "v1" + ".1".repeat(1000)]) {
+test("reject plaintext links and pasted backups even with a recovery key", async () => {
+  const { el, saved } = start("v1.0-2");
+  assert.match(el("transfer-status").textContent, /no longer supported/);
+  const { key } = await Arcade.encryptWins(new Set([1]), 3);
+  for (const value of ["v1.0-2", "https://example.org/#sync=v1.0-2", "#sync=v1.0-2"]) {
+    el("backup-code").value = value;
+    el("recovery-key").value = key;
+    await el("restore").onsubmit({ preventDefault() {} });
+    assert.equal(el("confirm-restore").onclick, null);
+    assert.equal(el("restore-preview").hidden, true);
+    assert.equal(saved.writes, 0);
+  }
+});
+
+test("invalid and oversized restore links leave saved wins alone", () => {
+  for (const code of ["bad", "v2.0-4", "v2." + "a".repeat(1000)]) {
     const { el, saved } = start(code);
     assert.equal(el("restore-preview").hidden, true);
     assert.match(el("transfer-status").textContent, /Invalid/);

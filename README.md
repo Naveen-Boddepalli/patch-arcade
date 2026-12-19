@@ -20,7 +20,7 @@ Choose **Back up / restore** beside your streak, then **Create encrypted backup*
 
 Open the link, or paste a link or code into **Back up / restore**. Enter its key and choose **Preview restore**. Review the number of new days, then choose **Restore wins** or **Cancel**. Opening a link alone leaves your wins unchanged. Restoring twice counts each day once.
 
-New backups use Web Crypto on HTTPS, localhost and supported offline browsers. Only daily win dates go into the encrypted backup. Older `v1` backups still work without a key, so keep those private. Creating a new backup cannot revoke old links.
+New backups use Web Crypto on HTTPS, localhost and supported offline browsers. Only daily win dates go into the encrypted backup. Older unencrypted links and codes are no longer accepted. If you still have your wins in the original browser, create an encrypted backup there before clearing site data.
 
 Streaks are personal records. Anyone with both items can restore a backup, and players control their own browser storage. Use **Copy result** to share a challenge with friends.
 

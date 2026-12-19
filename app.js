@@ -181,32 +181,29 @@ function showBackupOptions(message = "") {
 
 async function previewRestore(code) {
   const version = ++transferVersion;
-  const encrypted = code.startsWith("v2.");
-  let imported;
-  if (encrypted) {
-    if (!globalThis.crypto?.subtle) {
-      transferStatus.textContent = "Open the HTTPS site or offline edition to decrypt this backup.";
-      return;
-    }
-    const key = recoveryKey.value.trim();
-    if (!key) {
-      transferStatus.textContent = "Enter the recovery key saved with this backup.";
-      recoveryKey.focus();
-      return;
-    }
-    imported = await Arcade.decryptWins(code, key, today);
-    if (version !== transferVersion) return;
-    if (!imported) {
-      transferStatus.textContent = "Check the recovery key and backup. Your wins are unchanged.";
-      return;
-    }
-  } else {
-    imported = Arcade.decodeWins(code, today);
-  }
-  if (!imported?.size) {
-    transferStatus.textContent = "Invalid or empty backup. Your wins are unchanged.";
+  if (!Arcade.isEncryptedBackup(code, today)) {
+    transferStatus.textContent = code.startsWith("v1.")
+      ? "Unencrypted backups are no longer supported. Create a new backup in the original browser."
+      : "Invalid backup. Your wins are unchanged.";
     return;
   }
+  if (!globalThis.crypto?.subtle) {
+    transferStatus.textContent = "Open the HTTPS site or offline edition to decrypt this backup.";
+    return;
+  }
+  const key = recoveryKey.value.trim();
+  if (!key) {
+    transferStatus.textContent = "Enter the recovery key saved with this backup.";
+    recoveryKey.focus();
+    return;
+  }
+  const imported = await Arcade.decryptWins(code, key, today);
+  if (version !== transferVersion) return;
+  if (!imported?.size) {
+    transferStatus.textContent = "Check the recovery key and backup. Your wins are unchanged.";
+    return;
+  }
+  recoveryKey.value = "";
   const local = Arcade.mergeWins(wins, readWins());
   const count = Arcade.mergeWins(local, imported).size - local.size;
   if (!count) {
@@ -216,7 +213,7 @@ async function previewRestore(code) {
   clearTransfer();
   el("backup-options").hidden = true;
   el("restore-preview").hidden = false;
-  transferStatus.textContent = (encrypted ? "" : "Older, unencrypted backup. ") + "Add " + count + (count === 1 ? " new daily win?" : " new daily wins?") +
+  transferStatus.textContent = "Add " + count + (count === 1 ? " new daily win?" : " new daily wins?") +
     " Your existing wins will be kept.";
   el("cancel-restore").focus();
   el("confirm-restore").onclick = () => {
@@ -244,7 +241,7 @@ function restoreFromHash() {
   history.replaceState(null, "", url);
   showBackupOptions();
   if (!transfer.open) transfer.showModal();
-  if (code.startsWith("v2.")) backupCode.value = code;
+  if (Arcade.isEncryptedBackup(code, today)) backupCode.value = code;
   previewRestore(code);
 }
 
