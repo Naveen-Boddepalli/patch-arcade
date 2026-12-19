@@ -1,0 +1,58 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const Arcade = require("../engine");
+const app = fs.readFileSync(require.resolve("../app.js"), "utf8");
+
+// Exercise the real restore handlers before the puzzle fetch finishes.
+function start(code) {
+  const url = new URL("https://example.org/patch-arcade/?p=1#sync=" + code);
+  const elements = {};
+  const el = id => elements[id] ??= { focus() {}, showModal() { this.open = true; } };
+  const saved = { wins: [0], writes: 0 };
+  vm.runInNewContext(app, {
+    Arcade: { ...Arcade, dayNumber: () => 3 },
+    URL, location: url,
+    history: { replaceState: (_, title, next) => { url.href = next.href; } },
+    window: { addEventListener() {} },
+    document: { getElementById: el, addEventListener() {} },
+    fetch: () => new Promise(() => {}),
+    localStorage: {
+      getItem: key => key === "pa1:wins" ? JSON.stringify(saved.wins) : null,
+      setItem(key, data) {
+        assert.equal(key, "pa1:wins");
+        saved.wins = JSON.parse(data);
+        saved.writes++;
+      }
+    }
+  });
+  return { el, saved, url };
+}
+
+test("opening a backup previews new days without saving until the player confirms", () => {
+  const { el, saved, url } = start("v1.0-2");
+  assert.equal(url.href, "https://example.org/patch-arcade/?p=1");
+  assert.equal(saved.writes, 0);
+  assert.equal(el("transfer").open, true);
+  assert.match(el("transfer-status").textContent, /2 new daily wins/);
+  saved.wins.push(3); // A different tab wins while the preview is open.
+  el("confirm-restore").onclick();
+  assert.equal(saved.writes, 1);
+  assert.deepEqual(saved.wins.sort(), [0, 1, 2, 3]);
+  assert.equal(el("streak").textContent, "4 day streak");
+  el("backup-code").value = "v1.0-2";
+  el("restore").onsubmit({ preventDefault() {} });
+  assert.equal(el("restore-preview").hidden, true);
+  assert.equal(saved.writes, 1);
+});
+
+test("invalid, future and oversized restore links leave saved wins alone", () => {
+  for (const code of ["bad", "v1.0-4", "v1" + ".1".repeat(1000)]) {
+    const { el, saved } = start(code);
+    assert.equal(el("restore-preview").hidden, true);
+    assert.match(el("transfer-status").textContent, /Invalid/);
+    assert.equal(saved.writes, 0);
+  }
+});

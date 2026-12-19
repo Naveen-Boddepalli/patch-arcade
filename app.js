@@ -4,7 +4,7 @@ const el = id => document.getElementById(id);
 const languages = { py: "Python", js: "JavaScript", sql: "SQL" };
 const pad = n => String(n).padStart(3, "0");
 const today = Arcade.dayNumber();
-const wins = new Set(read("wins").filter(Number.isInteger));
+let wins = readWins();
 const rules = el("rules");
 const cache = new Map();
 let puzzles, daily, index, puzzle, state, dailyMode, key;
@@ -17,11 +17,17 @@ function read(id) {
   return [];
 }
 
+function readWins() {
+  return new Set(read("wins").filter(Number.isInteger));
+}
+
 function persist(id, data) {
   try {
     localStorage.setItem("pa1:" + id, JSON.stringify(data));
+    return true;
   } catch {
     el("notice").textContent = "Storage is unavailable. Progress lasts until you close this page.";
+    return false;
   }
 }
 
@@ -83,6 +89,7 @@ function choose(n) {
   cache.set(key, state.guesses);
   persist(key, state.guesses);
   if (state.won && dailyMode) {
+    wins = Arcade.mergeWins(wins, readWins());
     wins.add(today);
     persist("wins", [...wins]);
   }
@@ -97,8 +104,7 @@ function choose(n) {
 
 function render() {
   const { guesses, won, done, lives } = state;
-  const streak = Arcade.streak(today, wins);
-  el("streak").textContent = streak + " day streak";
+  renderStreak();
   el("lives").setAttribute("aria-label", lives + " of 3 hearts left");
   el("lives").replaceChildren();
   for (let i = 0; i < 3; i++) {
@@ -138,6 +144,105 @@ function switchTo(id, mode) {
   openPuzzle(id, mode);
   window.scrollTo(0, 0);
 }
+
+function renderStreak() {
+  el("streak").textContent = Arcade.streak(today, wins) + " day streak";
+}
+
+const transfer = el("transfer");
+const backupCode = el("backup-code");
+const transferStatus = el("transfer-status");
+const offline = location.protocol === "file:";
+if (offline) el("copy-backup").textContent = "Copy restore code";
+
+function showBackupOptions(message = "") {
+  backupCode.value = "";
+  transferStatus.textContent = message;
+  el("backup-options").hidden = false;
+  el("restore-preview").hidden = true;
+  el("confirm-restore").onclick = null;
+}
+
+function previewRestore(code) {
+  const imported = Arcade.decodeWins(code, today);
+  if (!imported?.size) {
+    transferStatus.textContent = "Invalid or empty backup. Your wins are unchanged.";
+    return;
+  }
+  const local = Arcade.mergeWins(wins, readWins());
+  const count = Arcade.mergeWins(local, imported).size - local.size;
+  if (!count) {
+    transferStatus.textContent = "All wins already saved.";
+    return;
+  }
+  el("backup-options").hidden = true;
+  el("restore-preview").hidden = false;
+  transferStatus.textContent = "Add " + count + (count === 1 ? " new daily win?" : " new daily wins?") +
+    " Your existing wins will be kept.";
+  el("cancel-restore").focus();
+  el("confirm-restore").onclick = () => {
+    // Another tab may have saved wins while the preview was open.
+    const current = Arcade.mergeWins(wins, readWins());
+    wins = Arcade.mergeWins(current, imported);
+    const added = wins.size - current.size;
+    renderStreak();
+    let message = "All wins already saved.";
+    if (added) {
+      message = persist("wins", [...wins])
+        ? "Restored " + added + (added === 1 ? " daily win." : " daily wins.")
+        : "Storage unavailable. Wins restored for this page only.";
+    }
+    showBackupOptions(message);
+    backupCode.focus();
+  };
+}
+
+function restoreFromHash() {
+  if (!location.hash.startsWith("#sync=")) return;
+  const code = location.hash.slice(6);
+  const url = new URL(location.href);
+  url.hash = "";
+  history.replaceState(null, "", url);
+  showBackupOptions();
+  if (!transfer.open) transfer.showModal();
+  previewRestore(code);
+}
+
+el("backup").onclick = () => {
+  showBackupOptions();
+  transfer.showModal();
+};
+
+el("copy-backup").onclick = async () => {
+  const savedWins = Arcade.mergeWins(wins, readWins());
+  if (!savedWins.size) {
+    transferStatus.textContent = "Win a daily puzzle to create your first backup.";
+    return;
+  }
+  const code = Arcade.encodeWins(savedWins, today);
+  const url = new URL(location.href);
+  url.search = "";
+  url.hash = "sync=" + code;
+  const backup = offline ? code : url.href;
+  try {
+    await navigator.clipboard.writeText(backup);
+    transferStatus.textContent = offline ? "Restore code copied." : "Restore link copied.";
+  } catch {
+    backupCode.value = backup;
+    backupCode.focus();
+    backupCode.select();
+    transferStatus.textContent = "Copy the selected backup manually.";
+  }
+};
+
+el("restore").onsubmit = event => {
+  event.preventDefault();
+  const value = backupCode.value.trim();
+  const link = /^(?:https?:\/\/[^#\s]+)?#sync=(.*)$/.exec(value);
+  previewRestore(link ? link[1] : value);
+};
+window.addEventListener("hashchange", restoreFromHash);
+restoreFromHash();
 
 function challengeLink() {
   const base = location.protocol === "file:" ? "https://patcharcade.github.io/patch-arcade/" : location.href;
