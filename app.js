@@ -214,7 +214,8 @@ function saveRestore(imported, id) {
 
 async function previewRestore(code) {
   const version = ++transferVersion;
-  if (!Arcade.isEncryptedBackup(code, today)) {
+  const restoreDay = Arcade.dayNumber();
+  if (!Arcade.isEncryptedBackup(code, restoreDay)) {
     transferStatus.textContent = code.startsWith("v1.")
       ? "Unencrypted backups are no longer supported. Create a new backup in the original browser."
       : "Invalid backup. Your wins are unchanged.";
@@ -230,7 +231,7 @@ async function previewRestore(code) {
     recoveryKey.focus();
     return;
   }
-  const imported = await Arcade.decryptWins(code, key, today);
+  const imported = await Arcade.decryptWins(code, key, restoreDay);
   if (version !== transferVersion) return;
   if (!imported?.size) {
     transferStatus.textContent = "Check the recovery key and backup. Your wins are unchanged.";
@@ -281,7 +282,7 @@ function restoreFromHash() {
   history.replaceState(null, "", url);
   showBackupOptions();
   if (!transfer.open) transfer.showModal();
-  if (Arcade.isEncryptedBackup(code, today)) backupCode.value = code;
+  if (Arcade.isEncryptedBackup(code, Arcade.dayNumber())) backupCode.value = code;
   previewRestore(code);
 }
 
@@ -298,7 +299,7 @@ el("create-backup").onclick = async () => {
   }
   const version = ++transferVersion;
   try {
-    const { code, key } = await Arcade.encryptWins(savedWins, today);
+    const { code, key } = await Arcade.encryptWins(savedWins, Arcade.dayNumber());
     if (version !== transferVersion) return;
     const url = new URL(location.href);
     url.search = "";

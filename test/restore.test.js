@@ -7,7 +7,7 @@ const Arcade = require("../engine");
 const app = fs.readFileSync(require.resolve("../app.js"), "utf8");
 
 // Exercise the real restore handlers before the puzzle fetch finishes.
-function start(code, saved = { wins: [0], writes: 0 }, locks) {
+function start(code, saved = { wins: [0], writes: 0 }, locks, dayNumber = () => 3) {
   const url = new URL("https://example.org/patch-arcade/?p=1#sync=" + code);
   const elements = {};
   const el = id => elements[id] ??= { focus() {}, showModal() { this.open = true; } };
@@ -22,7 +22,7 @@ function start(code, saved = { wins: [0], writes: 0 }, locks) {
     }
     ({ winDaily, renderStreak });
   `, {
-    Arcade: { ...Arcade, dayNumber: () => 3 },
+    Arcade: { ...Arcade, dayNumber },
     URL, crypto, navigator: { locks }, location: url,
     history: { replaceState: (_, title, next) => { url.href = next.href; } },
     window: { addEventListener() {} },
@@ -214,4 +214,21 @@ test("a daily win and a concurrent restore preserve all four days after reload",
   reloaded.renderStreak();
   assert.equal(reloaded.el("streak").textContent, "4 day streak");
   assert.deepEqual(saved.wins.sort(), [0, 1, 2, 3]);
+});
+
+test("a tab opened before midnight exports a later win from another tab", async () => {
+  let day = 2;
+  const saved = { wins: [0, 1, 2], writes: 0 };
+  const stale = start("", saved, undefined, () => day);
+  const target = start("", { wins: [], writes: 0 }, undefined, () => day);
+  day++;
+  await start("", saved, undefined, () => day).winDaily();
+  await stale.el("create-backup").onclick();
+
+  target.el("backup-code").value = stale.el("export-code").value;
+  target.el("recovery-key").value = stale.el("export-key").value;
+  await target.el("restore").onsubmit({ preventDefault() {} });
+  assert.equal(target.el("restore-preview").hidden, false);
+  await target.el("confirm-restore").onclick();
+  assert.deepEqual(target.saved.wins, [0, 1, 2, 3]);
 });
