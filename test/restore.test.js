@@ -11,7 +11,17 @@ function start(code, saved = { wins: [0], writes: 0 }, locks) {
   const url = new URL("https://example.org/patch-arcade/?p=1#sync=" + code);
   const elements = {};
   const el = id => elements[id] ??= { focus() {}, showModal() { this.open = true; } };
-  vm.runInNewContext(app, {
+  const { winDaily, renderStreak } = vm.runInNewContext(app + `
+    function winDaily() {
+      puzzle = { code: ["bug"], line: 1 };
+      dailyMode = true;
+      key = "day:" + today + ":test.js";
+      state = Arcade.round([], puzzle);
+      render = renderStreak;
+      return choose(1);
+    }
+    ({ winDaily, renderStreak });
+  `, {
     Arcade: { ...Arcade, dayNumber: () => 3 },
     URL, crypto, navigator: { locks }, location: url,
     history: { replaceState: (_, title, next) => { url.href = next.href; } },
@@ -21,18 +31,22 @@ function start(code, saved = { wins: [0], writes: 0 }, locks) {
     localStorage: {
       getItem: key => JSON.stringify(key === "pa1:wins" ? saved.wins : saved.restored),
       setItem(key, data) {
+        if (key.startsWith("pa1:day:")) return;
         if (saved.blocked === key) throw new Error("Storage unavailable");
         if (key === "pa1:restored") {
           saved.restored = JSON.parse(data);
           return;
         }
         assert.equal(key, "pa1:wins");
+        saved.beforeWrite?.();
         saved.wins = JSON.parse(data);
         saved.writes++;
       }
     }
   });
-  return { el, saved, url };
+  el("code").contains = () => false;
+  el("result").scrollIntoView = () => {};
+  return { el, saved, url, winDaily, renderStreak };
 }
 
 test("preview keeps new wins from another tab until confirmation", async () => {
@@ -172,4 +186,32 @@ test("cancel, duplicate days and failed writes do not consume a backup", async (
   await retry("confirm-restore").onclick();
   assert.deepEqual(saved.wins, [0, 1]);
   assert.match(retry("transfer-status").textContent, /couldn’t mark/);
+});
+
+test("a daily win and a concurrent restore preserve all four days after reload", async () => {
+  const saved = { wins: [0], writes: 0 };
+  const held = new Set();
+  const locks = {
+    async request(name, save) {
+      if (held.has(name)) await Promise.resolve();
+      held.add(name);
+      try { return save(); } finally { held.delete(name); }
+    }
+  };
+  const daily = start("", saved, locks);
+  const backup = await Arcade.encryptWins(new Set([1, 2]), 3);
+  const restore = await preview(backup, saved, locks);
+  let confirmation;
+  // Interrupt the daily read-modify-write just before storage receives the new array.
+  saved.beforeWrite = () => {
+    delete saved.beforeWrite;
+    confirmation = restore("confirm-restore").onclick();
+  };
+  await daily.winDaily();
+  await confirmation;
+  assert.equal(saved.restored.length, 1);
+  const reloaded = start("", saved);
+  reloaded.renderStreak();
+  assert.equal(reloaded.el("streak").textContent, "4 day streak");
+  assert.deepEqual(saved.wins.sort(), [0, 1, 2, 3]);
 });

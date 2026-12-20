@@ -82,23 +82,37 @@ function openPuzzle(id, mode) {
   render();
 }
 
-function choose(n) {
+// All writers of pa1:wins must read, merge and persist under the same lock.
+async function withWinsLock(save) {
+  const locks = globalThis.navigator?.locks;
+  return locks ? locks.request("pa1:restore", save) : save();
+}
+
+async function choose(n) {
   if (state.done || !puzzle.code[n - 1]?.trim() || state.guesses.includes(n)) return;
   const hadFocus = el("code").contains(document.activeElement);
   state = Arcade.round([...state.guesses, n], puzzle);
   cache.set(key, state.guesses);
   persist(key, state.guesses);
-  if (state.won && dailyMode) {
-    wins = Arcade.mergeWins(wins, readWins());
-    wins.add(today);
-    persist("wins", [...wins]);
-  }
+  const wonDaily = state.won && dailyMode;
+  if (wonDaily) wins.add(today);
   render();
   if (state.done) {
     el("result").scrollIntoView({ block: "nearest" });
     if (hadFocus) el("share").focus({ preventScroll: true });
   } else if (hadFocus) {
     el("code").querySelector(":enabled")?.focus({ preventScroll: true });
+  }
+  if (wonDaily) {
+    try {
+      await withWinsLock(() => {
+        wins = Arcade.mergeWins(wins, readWins());
+        persist("wins", [...wins]);
+        renderStreak();
+      });
+    } catch {
+      el("notice").textContent = "Couldn’t save this daily win. Back up your streak before closing the page.";
+    }
   }
 }
 
@@ -251,10 +265,8 @@ async function previewRestore(code) {
       showBackupOptions(message);
       backupCode.focus();
     };
-    const locks = globalThis.navigator?.locks;
-    if (!locks) return save();
     try {
-      await locks.request("pa1:restore", save);
+      await withWinsLock(save);
     } catch {
       if (preview === transferVersion) showBackupOptions("Couldn’t finish the restore. Please try again.");
     }
